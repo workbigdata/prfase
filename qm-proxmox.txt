@@ -1,0 +1,12 @@
+qm create 101 \
+  --name ubuntu-vm \
+  --memory 2048 \
+  --cores 2 \
+  --sockets 1 \
+  --cpu host \
+  --ostype l26 \
+  --scsihw virtio-scsi-single \
+  --scsi0 local-lvm:32,iothread=1 \
+  --net0 virtio,bridge=vmbr0 \
+  --cdrom local:iso/ubuntu-24.04-live-server-amd64.iso \
+  --boot order=scsi0\;ide2
