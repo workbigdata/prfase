@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <title>Скачивание файла из SeaweedFS</title>
+</head>
+<body>
+
+  <!-- Кнопка скачивания с передачей параметров в data-атрибутах -->
+  <button 
+    id="downloadBtn" 
+    data-file-key="folder/document.pdf" 
+    data-save-name="document.pdf">
+    Скачать файл
+  </button>
+
+  <script>
+    async function downloadFromPresignedUrl(presignedUrl, filename) {
+      // 1. Скачиваем файл по временной ссылке SeaweedFS
+      const response = await fetch(presignedUrl, {
+        method: "GET",
+        mode: "cors"
+      });
+
+      if (!response.ok) {
+        throw new Error(`Ошибка сервера SeaweedFS: ${response.status} ${response.statusText}`);
+      }
+
+      // 2. Преобразуем ответ в бинарный Blob
+      const blob = await response.blob();
+      const blobUrl = window.URL.createObjectURL(blob);
+
+      // 3. Создаем временную ссылку и программно кликаем по ней
+      const link = document.createElement("a");
+      link.style.display = "none";
+      link.href = blobUrl;
+      link.download = filename;
+
+      document.body.appendChild(link);
+      link.click();
+
+      // 4. Очищаем DOM и оперативную память (с небольшой задержкой для стабильности во всех браузерах)
+      setTimeout(() => {
+        document.body.removeChild(link);
+        window.URL.revokeObjectURL(blobUrl);
+      }, 100);
+    }
+
+    // Вешаем обработчик на кнопку
+    document.getElementById("downloadBtn").addEventListener("click", async function (event) {
+      event.preventDefault(); // Защита от случайной отправки формы, если кнопка внутри <form>
+
+      const btn = event.currentTarget;
+      const fileKey = btn.dataset.fileKey;
+      const saveName = btn.dataset.saveName || "downloaded-file";
+      const originalText = btn.textContent;
+
+      btn.disabled = true;
+      btn.textContent = "Загрузка...";
+
+      try {
+        // ВАРИАНТ А: Если вы запрашиваете Presigned URL с вашего бэкенда
+        const apiResponse = await fetch(`/api/get-presigned-url?key=${encodeURIComponent(fileKey)}`);
+        if (!apiResponse.ok) {
+          throw new Error(`Ошибка получения ссылки от бэкенда: ${apiResponse.status}`);
+        }
+        const data = await apiResponse.json();
+        const presignedUrl = data.url;
+
+        // ВАРИАНТ Б: Если Presigned URL уже сразу есть на странице (например, вставлен шаблонизатором),
+        // закомментируйте блок "ВАРИАНТ А" выше и раскомментируйте строку ниже:
+        // const presignedUrl = "http://ваш-сервер:8333/bucket/file.pdf?X-Amz-Algorithm=...";
+
+        await downloadFromPresignedUrl(presignedUrl, saveName);
+
+      } catch (error) {
+        console.error("Сбой при скачивании файла:", error);
+        alert("Не удалось скачать файл. Подробности в консоли (F12).");
+      } finally {
+        btn.disabled = false;
+        btn.textContent = originalText;
+      }
+    });
+  </script>
+
+</body>
+</html>
