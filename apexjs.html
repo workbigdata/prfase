@@ -1,0 +1,128 @@
+В Oracle APEX свойство HTML Expression позволяет оформлять ячейки отчетов с помощью HTML-разметки, встроенных CSS-классов Universal Theme и условной логики (Template Directives), сохраняя при этом «чистый» SQL-запрос.
+Ниже приведено полное руководство по настройке и использованию этого инструмента.
+
+1. Где и как настроить HTML Expression
+
+Настройка зависит от типа региона в Page Designer:
+• Classic Report и Interactive Report:
+	1. Откройте регион на вкладке Rendering (слева) и перейдите в раздел Columns.
+	2. Выберите нужную колонку.
+	3. В панели свойств справа найдите группу Column Formatting -> поле HTML Expression.
+• Interactive Grid:
+	1. Выберите колонку.
+	2. В свойствах справа измените Identification -> Type на HTML Expression.
+	3. Ниже в разделе Settings появится поле HTML Expression.
+Важно для Interactive Grid: Колонка с типом HTML Expression становится доступной только для чтения (read-only). Если колонку нужно редактировать, HTML-форматирование лучше задавать через JavaScript-инициализацию или плагины.
+
+2. Подстановка значений и модификаторы экранирования
+
+Для вставки значения текущей или любой другой колонки из вашего SQL-запроса используйте синтаксис #ИМЯ_КОЛОНКИ# (строго заглавными буквами).
+По умолчанию APEX автоматически экранирует спецсимволы (<, >, &, "), чтобы защитить приложение от XSS-атак. Чтобы управлять этим поведением, используйте модификаторы:
+
+Синтаксис	Назначение	Пример использования
+#COL#	Стандартное HTML-экранирование текста	<strong>#ENAME#</strong>
+#COL!ATTR#	Экранирование для HTML-атрибутов (href, title, data-*)	<a href="#URL!ATTR#" title="#ENAME!ATTR#">Открыть</a>
+#COL!RAW#	Вывод «сырого» HTML без экранирования (если в БД хранятся теги)	<div>#DESCRIPTION_HTML!RAW#</div>
+#COL!JS#	Экранирование для вставки внутрь JavaScript-кода	onclick="alert('#ENAME!JS#')"
+#COL!STRIPHTML#	Удаляет все HTML-теги из текста, оставляя только строку	title="#NOTES!STRIPHTML#"
+
+Пример объединения нескольких колонок в одну ячейку:
+html
+<div class="u-bold">#LAST_NAME# #FIRST_NAME#</div>
+<div class="u-color-15-text u-fs-xs">#JOB_TITLE# • Отдел: #DEPT_NAME#</div>
+Folosește codul cu precauție.
+
+3. Условное форматирование (Template Directives)
+
+Вместо громоздких конструкций CASE WHEN ... THEN '<span...>' в SQL-запросе используйте встроенные директивы шаблонов APEX прямо внутри HTML Expression.
+
+Условие {if /} (проверка на пустое значение)
+
+Проверяет, заполнена ли колонка (не NULL и не пустая строка):
+html
+{if EMAIL/}
+  <a href="mailto:#EMAIL!ATTR#">
+    <span class="fa fa-envelope-o" aria-hidden="true"></span> #EMAIL#
+  </a>
+{else/}
+  <span class="u-color-15-text">Не указан</span>
+{endif/}
+Folosește codul cu precauție.
+
+Ветвление {case /} (цветные статусы и бейджи)
+
+Идеально подходит для отображения статусов с помощью классов Universal Theme:
+html
+{case STATUS_CODE/}
+  {when NEW/}
+    <span class="t-Badge u-info">Новый</span>
+  {when APPROVED/}
+    <span class="t-Badge u-success">Одобрено</span>
+  {when PENDING/}
+    <span class="t-Badge u-warning">На проверке</span>
+  {when REJECTED/}
+    <span class="t-Badge u-danger">Отклонено</span>
+  {otherwise/}
+    <span class="t-Badge">#STATUS_CODE#</span>
+{endcase/}
+Folosește codul cu precauție.
+
+Цикл {loop /} (разбор строк с разделителями)
+
+Если в ячейке хранится список значений через запятую или двоеточие (например, теги или роли), его можно разбить на отдельные элементы с помощью &APEX$ITEM.:
+html
+{loop "," TAGS/}
+  <span class="t-Badge u-normal" style="margin-right: 4px;">&APEX$ITEM.</span>
+{endloop/}
+Folosește codul cu precauție.
+
+4. Практические рецепты с классами Universal Theme
+
+
+Иконка + текст + динамический цвет из SQL
+
+Вы можете вычислить класс цвета и иконки в SQL (например, колонки ICON_CLASS и COLOR_CLASS) и подставить их в HTML:
+html
+<span class="fa #ICON_CLASS!ATTR# #COLOR_CLASS!ATTR#" aria-hidden="true"></span>
+<span class="u-bold">#TASK_NAME#</span>
+Folosește codul cu precauție.
+
+Прогресс-бар (индикатор выполнения)
+
+Если в колонке PCT_COMPLETE хранится число от 0 до 100:
+html
+<div style="background: #e0e0e0; border-radius: 4px; width: 100%; height: 8px; overflow: hidden;">
+  <div style="background: #2e7d32; width: #PCT_COMPLETE!ATTR#%; height: 100%;"></div>
+</div>
+<small class="u-color-15-text">#PCT_COMPLETE#%</small>
+Folosește codul cu precauție.
+
+Кнопка действия в строке отчета
+
+Чтобы выполнить JavaScript-событие (Dynamic Action) при клике на кнопку в строке и передать туда ID записи:
+html
+<button type="button" 
+        class="t-Button t-Button--small t-Button--hot js-edit-row" 
+        data-id="#EMPNO!ATTR#">
+  <span class="fa fa-pencil"></span> Изменить
+</button>
+Folosește codul cu precauție.
+
+5. Важные нюансы и частые ошибки
+
+1. Сортировка, поиск и экспорт: В Interactive Report и Interactive Grid фильтрация, сортировка и выгрузка в Excel/CSV работают по исходному значению из SQL, а не по сгенерированному HTML. Если вы склеили #FIRST_NAME# и #LAST_NAME# внутри колонки FIRST_NAME, поиск по фамилии в этой колонке работать не будет — для этого лучше объединить их в SQL или включить поиск по всем колонкам.
+2. Скрытые колонки (Hidden): Если вы ссылаетесь на колонку #DEPTNO# внутри выражения другой колонки, #DEPTNO# обязательно должна присутствовать в SQL-запросе отчета (ее тип в Page Designer можно смело поставить Hidden).
+3. Устаревшие элементы в отчетах: В Interactive Report проверьте свойство Security -> Escape special characters (должно быть включено, так как модификаторы !ATTR и !RAW сами управляют экранированием).
+Если у вас есть конкретная задача, напишите:
+• Тип региона (Classic Report, Interactive Report или Interactive Grid)
+• Названия колонок из вашего SQL-запроса
+• Желаемый внешний вид (статусы, кнопки, ссылки, прогресс-бар и т.д.)
+Я подготовлю готовый кусок кода под ваш случай.
+
+soberi vse v odin vivod
+
+У меня пока нет контекста или предыдущих сообщений в этом диалоге, поэтому мне нечего объединить.
+Пришлите текст, заметки, данные или фрагменты, которые нужно собрать вместе, и я с радостью структурирую их в единый, четкий вывод.
+Чтобы я мог сделать итоговый вывод, пришлите, пожалуйста:
+• Исходные тексты или заметки, которые нужно объединить
+• Желаемый формат (краткое резюме, структурированный список, таблица или готовый пост)
